@@ -29,7 +29,7 @@ ExternalProject_Add(mpv
     SOURCE_DIR ${SOURCE_LOCATION}
     GIT_CLONE_FLAGS "--filter=tree:0"
     UPDATE_COMMAND ""
-    PATCH_COMMAND ${EXEC} sh -c "git checkout -f HEAD -- demux/demux.c && git apply --ignore-whitespace --whitespace=nowarn -v ${CMAKE_CURRENT_SOURCE_DIR}/mpv-0001-instant-sub-switch.patch"
+    PATCH_COMMAND ${EXEC} bash ${CMAKE_CURRENT_SOURCE_DIR}/apply_mpv_patch.sh ${CMAKE_CURRENT_SOURCE_DIR}/mpv-0001-instant-sub-switch.patch
     CONFIGURE_COMMAND ${EXEC} CONF=1 meson setup <BINARY_DIR> <SOURCE_DIR>
         --prefix=${MINGW_INSTALL_PREFIX}
         --libdir=${MINGW_INSTALL_PREFIX}/lib

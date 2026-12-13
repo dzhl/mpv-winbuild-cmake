@@ -54,8 +54,8 @@ jobs:
 
       - name: Building mpv
         run: |
-          ninja -C build_x86_64 update
-          ninja -C build_x86_64 mpv
+          set -o pipefail
+          (ninja -C build_x86_64 update && ninja -C build_x86_64 mpv) 2>&1 | tee win_build.log
 
       - name: Packaging and verifying instant sub switch
         run: |
@@ -74,8 +74,14 @@ jobs:
       - name: Report failure log tail
         if: failure()
         run: |
-          for f in $(find build_x86_64 -type f \( -iname "*-err.log" -o -iname "*-out.log" \) | head -n 5); do
-            tail -n 25 "$f" | tac | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
+          if [ -f win_build.log ]; then
+            (grep -n -E "(FAILED:|fatal:|error:|exit code)" win_build.log | tail -n 20; echo "---TAIL---"; tail -n 20 win_build.log) \
+              | sed -e 's/%/%25/g' | cut -c1-240 \
+              | awk 'BEGIN{ORS="%0A"; printf "::error title=win_build.log::"} {print}'
+            echo
+          fi
+          for f in $(ls -t $(find build_x86_64 -type f \( -iname "*-err.log" -o -iname "*-out.log" \) -size +0c) 2>/dev/null | head -n 5); do
+            tail -n 25 "$f" | tac | sed -e 's/%/%25/g' | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
             echo
           done
 
