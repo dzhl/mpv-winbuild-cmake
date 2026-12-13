@@ -45,6 +45,16 @@ jobs:
 
       - name: Downloading source
         run: |
+          mkdir -p src_packages
+          for d in src_packages/*; do
+            [ -d "$d" ] || continue
+            # 清理之前失败/中断留下的空目录或无构建文件残缺目录，强制 cmake 重新完整 clone/解压
+            if [ -z "$(ls -A "$d" 2>/dev/null)" ]; then
+              echo "Removing empty/incomplete cache dir: $d"
+              rm -rf "$d"
+            fi
+          done
+          rm -rf build_x86_64/packages/zlib-prefix build_x86_64/packages/brotli-prefix
           cmake -DTARGET_ARCH=x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/rustup_root -DENABLE_CCACHE=ON --fresh -G Ninja -B build_x86_64 -S $PWD
           ninja -C build_x86_64 download || true
 
