@@ -42,7 +42,7 @@ ExternalProject_Add(curl
         -DUSE_NGTCP2=OFF
         -DUSE_WIN32_IDN=ON
         -DUSE_WINDOWS_SSPI=ON
-        -DUSE_ECH=ON
+        -DUSE_ECH=OFF
         -DUSE_HTTPSRR=ON
         -DUSE_SSLS_EXPORT=ON
         -DUSE_PROXY_HTTP3=OFF
