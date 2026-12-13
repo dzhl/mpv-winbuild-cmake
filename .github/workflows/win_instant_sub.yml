@@ -79,9 +79,16 @@ jobs:
               | sed -e 's/%/%25/g' | cut -c1-240 \
               | awk 'BEGIN{ORS="%0A"; printf "::error title=win_build.log::"} {print}'
             echo
+            for pat in $(grep -oE '/[^ ]+/\*\.log' win_build.log | head -n 4); do
+              for lf in $pat; do
+                [ -s "$lf" ] || continue
+                tail -n 30 "$lf" | tac | sed -e 's/%/%25/g' | cut -c1-240 | awk -v name="$lf" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
+                echo
+              done
+            done
           fi
-          for f in $(ls -t $(find build_x86_64 -type f \( -iname "*-err.log" -o -iname "*-out.log" \) -size +0c) 2>/dev/null | head -n 5); do
-            tail -n 25 "$f" | tac | sed -e 's/%/%25/g' | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
+          for f in $(ls -t $(find build_x86_64/packages -type f \( -iname "*-configure-err.log" -o -iname "*-build-err.log" -o -iname "*-patch-err.log" \) -size +0c) 2>/dev/null | head -n 5); do
+            tail -n 30 "$f" | tac | sed -e 's/%/%25/g' | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
             echo
           done
 
