@@ -1,0 +1,123 @@
+name: Build Windows x86_64 libmpv (Instant Sub Switch)
+
+on:
+  push:
+    branches:
+      - feat/instant-sub-switch
+  workflow_dispatch:
+
+jobs:
+  build_mpv:
+    name: Building mpv (x86_64 gcc)
+    runs-on: ubuntu-latest
+    env:
+      BIT: x86_64
+      arch: x86_64
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    steps:
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global pull.rebase true
+          git config --global rebase.autoStash true
+          git config --global fetch.prune true
+          git config --global --add safe.directory $PWD
+
+      - uses: actions/checkout@main
+
+      - name: Loading x86_64 toolchain cache
+        uses: actions/cache/restore@main
+        with:
+          path: build_x86_64
+          key: win-gcc-x86_64-v1-${{ github.run_id }}
+          restore-keys: |
+            win-gcc-x86_64-v1-
+
+      - name: Loading repository cache
+        uses: actions/cache/restore@main
+        with:
+          path: src_packages
+          key: win-repo-v1-${{ github.run_id }}
+          restore-keys: |
+            win-repo-v1-
+
+      - name: Downloading source
+        run: |
+          cmake -DTARGET_ARCH=x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/rustup_root -DENABLE_CCACHE=ON --fresh -G Ninja -B build_x86_64 -S $PWD
+          ninja -C build_x86_64 download || true
+
+      - name: Building toolchain
+        run: |
+          if [[ ! -f "build_x86_64/install/bin/cross-gcc" ]]; then ninja -C build_x86_64 gcc && rm -rf build_x86_64/toolchain; fi
+
+      - name: Building mpv
+        run: |
+          ninja -C build_x86_64 update
+          ninja -C build_x86_64 mpv
+
+      - name: Packaging and verifying instant sub switch
+        run: |
+          mkdir -p release_x86_64
+          rm -rf build_x86_64/mpv-debug*
+          ninja -C build_x86_64 mpv-packaging
+          mv build_x86_64/mpv*.7z release_x86_64
+          DEV_ARCHIVE=$(ls release_x86_64/mpv-dev-x86_64-*.7z | head -n 1)
+          echo "Verifying $DEV_ARCHIVE..."
+          mkdir -p /tmp/verify_dll
+          7z x "$DEV_ARCHIVE" libmpv-2.dll -o/tmp/verify_dll -y
+          python3 -c "d=open('/tmp/verify_dll/libmpv-2.dll','rb').read(); assert b'instant subtitle switch' in d; print('VERIFIED instant subtitle switch in libmpv-2.dll, size=', len(d))"
+          md5sum "$DEV_ARCHIVE" | tee release_x86_64/checksums.md5.txt
+          ls -lh release_x86_64/
+
+      - name: Report failure log tail
+        if: failure()
+        run: |
+          for f in $(find build_x86_64 -type f \( -iname "*-err.log" -o -iname "*-out.log" \) | head -n 5); do
+            tail -n 25 "$f" | tac | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
+            echo
+          done
+
+      - name: Uploading artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpv-x86_64-instant-sub
+          path: release_x86_64/*
+
+      - name: Cleaning mpv build dir before cache save
+        if: always()
+        run: |
+          rm -rf build_x86_64/mpv*
+          ninja -C build_x86_64 cargo-clean || true
+
+      - name: Saving toolchain cache
+        uses: actions/cache/save@main
+        if: always()
+        with:
+          path: build_x86_64
+          key: win-gcc-x86_64-v1-${{ github.run_id }}
+
+  release:
+    name: Publish Windows Release
+    runs-on: ubuntu-latest
+    needs: build_mpv
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mpv-x86_64-instant-sub
+          path: dist
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-instant-sub-${{ github.run_number }}
+          name: Windows x86_64 libmpv + Instant Sub Switch (run ${{ github.run_number }})
+          body: |
+            Windows x86_64 `libmpv-2.dll` built from `mpv-winbuild-cmake` with `mpv_instant_sub_switch.patch`.
+          files: dist/*
+          draft: false
+          prerelease: false
