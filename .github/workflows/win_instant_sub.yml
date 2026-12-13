@@ -46,7 +46,7 @@ jobs:
       - name: Downloading source
         run: |
           cmake -DTARGET_ARCH=x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/rustup_root -DENABLE_CCACHE=ON --fresh -G Ninja -B build_x86_64 -S $PWD
-          ninja -C build_x86_64 download || true
+          ninja -C build_x86_64 download || ninja -C build_x86_64 download || ninja -C build_x86_64 download
 
       - name: Building toolchain
         run: |
@@ -55,7 +55,7 @@ jobs:
       - name: Building mpv
         run: |
           set -o pipefail
-          (ninja -C build_x86_64 update && ninja -C build_x86_64 mpv) 2>&1 | tee win_build.log
+          ninja -C build_x86_64 mpv 2>&1 | tee win_build.log
 
       - name: Packaging and verifying instant sub switch
         run: |
