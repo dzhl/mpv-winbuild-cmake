@@ -43,6 +43,14 @@ jobs:
           restore-keys: |
             win-repo-v1-
 
+      - name: Loading rustup cache
+        uses: actions/cache/restore@main
+        with:
+          path: rustup_root
+          key: win-rustup-v1-${{ github.run_id }}
+          restore-keys: |
+            win-rustup-v1-
+
       - name: Downloading source
         run: |
           mkdir -p src_packages
@@ -54,6 +62,13 @@ jobs:
               rm -rf "$d"
             fi
           done
+          # 校验/预下载 opus-dnn 模型包，规避 CMake 单次下载偶发失败
+          OPUS_SHA="8a07d57c4fce6fb30f23b3e0d264004e04f1d7b421f5392ef61543d021a439af"
+          OPUS_FILE="src_packages/opus_data-${OPUS_SHA}.tar.gz"
+          if [ ! -f "$OPUS_FILE" ] || ! echo "${OPUS_SHA}  ${OPUS_FILE}" | sha256sum -c - >/dev/null 2>&1; then
+            rm -f "$OPUS_FILE"
+            curl -fsSL --retry 5 --retry-delay 3 -L "https://media.xiph.org/opus/models/opus_data-${OPUS_SHA}.tar.gz" -o "$OPUS_FILE" || rm -f "$OPUS_FILE"
+          fi
           # 仅保留已缓存的 build_x86_64/install 工具链，清空残留的 packages stamp 避免跳步引用残缺目录
           rm -rf build_x86_64/packages
           cmake -DTARGET_ARCH=x86_64-w64-mingw32 -DSINGLE_SOURCE_LOCATION=$PWD/src_packages -DRUSTUP_LOCATION=$PWD/rustup_root -DENABLE_CCACHE=ON --fresh -G Ninja -B build_x86_64 -S $PWD
@@ -62,6 +77,7 @@ jobs:
       - name: Building toolchain
         run: |
           if [[ ! -f "build_x86_64/install/bin/cross-gcc" ]]; then ninja -C build_x86_64 gcc && rm -rf build_x86_64/toolchain; fi
+          if [[ -z "$(find rustup_root -name cargo -type f 2>/dev/null | head -n 1)" ]]; then ninja -C build_x86_64 rustup; fi
 
       - name: Building mpv
         run: |
@@ -121,6 +137,13 @@ jobs:
         with:
           path: build_x86_64
           key: win-gcc-x86_64-v1-${{ github.run_id }}
+
+      - name: Saving rustup cache
+        uses: actions/cache/save@main
+        if: always()
+        with:
+          path: rustup_root
+          key: win-rustup-v1-${{ github.run_id }}
 
   release:
     name: Publish Windows Release
