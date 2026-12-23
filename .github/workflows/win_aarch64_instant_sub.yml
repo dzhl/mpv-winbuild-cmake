@@ -1,0 +1,242 @@
+name: Build Windows aarch64 libmpv (Instant Sub Switch)
+
+on:
+  push:
+    branches:
+      - feat/win-aarch64-instant-sub
+  workflow_dispatch:
+
+jobs:
+  build_toolchain:
+    name: Building LLVM/Clang aarch64 toolchain
+    runs-on: ubuntu-latest
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    steps:
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global pull.rebase true
+          git config --global rebase.autoStash true
+          git config --global fetch.prune true
+          git config --global --add safe.directory $PWD
+
+      - uses: actions/checkout@v4
+
+      - name: Restore clang_root cache
+        id: clang_root_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: clang_root
+          key: win-clang-root-v1-${{ github.run_id }}
+          restore-keys: |
+            win-clang-root-v1-
+
+      - name: Restore aarch64 sysroot cache
+        id: aarch64_sysroot_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build_aarch64/aarch64-w64-mingw32
+          key: win-clang-aarch64-sysroot-v1-${{ github.run_id }}
+          restore-keys: |
+            win-clang-aarch64-sysroot-v1-
+
+      - name: Restore rustup cache
+        id: rustup_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: rustup_root
+          key: win-rustup-aarch64-v1-${{ github.run_id }}
+          restore-keys: |
+            win-rustup-aarch64-v1-
+
+      - name: Configure and build LLVM/Clang + aarch64 sysroot + rustup
+        run: |
+          set -o pipefail
+          mkdir -p src_packages
+          cmake -DTARGET_ARCH=aarch64-w64-mingw32 \
+            -DCOMPILER_TOOLCHAIN=clang \
+            -DLLVM_ENABLE_PGO=OFF \
+            -DCMAKE_INSTALL_PREFIX=$PWD/clang_root \
+            -DMINGW_INSTALL_PREFIX=$PWD/build_aarch64/aarch64-w64-mingw32 \
+            -DSINGLE_SOURCE_LOCATION=$PWD/src_packages \
+            -DRUSTUP_LOCATION=$PWD/rustup_root \
+            -DENABLE_CCACHE=ON \
+            -G Ninja --fresh -B build_aarch64 -S $PWD
+
+          if [[ ! -x "clang_root/bin/clang" ]]; then
+            ninja -C build_aarch64 llvm
+          fi
+          if [[ ! -x "clang_root/bin/aarch64-w64-mingw32-clang" ]] || [[ ! -f "build_aarch64/aarch64-w64-mingw32/lib/libmingw32.a" ]]; then
+            ninja -C build_aarch64 llvm-clang
+          fi
+          if [[ -z "$(find rustup_root -name cargo -type f 2>/dev/null | head -n 1)" ]]; then
+            ninja -C build_aarch64 rustup
+          fi
+          rm -rf build_aarch64/toolchain build_aarch64/packages
+
+      - name: Save clang_root cache
+        if: steps.clang_root_cache.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: clang_root
+          key: win-clang-root-v1-${{ github.run_id }}
+
+      - name: Save aarch64 sysroot cache
+        if: steps.aarch64_sysroot_cache.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: build_aarch64/aarch64-w64-mingw32
+          key: win-clang-aarch64-sysroot-v1-${{ github.run_id }}
+
+      - name: Save rustup cache
+        if: steps.rustup_cache.outputs.cache-matched-key == ''
+        uses: actions/cache/save@v4
+        with:
+          path: rustup_root
+          key: win-rustup-aarch64-v1-${{ github.run_id }}
+
+  build_mpv:
+    name: Building mpv (aarch64 clang)
+    needs: build_toolchain
+    runs-on: ubuntu-latest
+    env:
+      BIT: aarch64
+      arch: aarch64
+    container:
+      image: docker://ghcr.io/shinchiro/archlinux:latest
+    steps:
+      - name: Setup git config
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global pull.rebase true
+          git config --global rebase.autoStash true
+          git config --global fetch.prune true
+          git config --global --add safe.directory $PWD
+
+      - uses: actions/checkout@v4
+
+      - name: Restore clang_root cache
+        uses: actions/cache/restore@v4
+        with:
+          path: clang_root
+          key: win-clang-root-v1-${{ github.run_id }}
+          restore-keys: |
+            win-clang-root-v1-
+
+      - name: Restore aarch64 sysroot cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build_aarch64/aarch64-w64-mingw32
+          key: win-clang-aarch64-sysroot-v1-${{ github.run_id }}
+          restore-keys: |
+            win-clang-aarch64-sysroot-v1-
+
+      - name: Restore rustup cache
+        uses: actions/cache/restore@v4
+        with:
+          path: rustup_root
+          key: win-rustup-aarch64-v1-${{ github.run_id }}
+          restore-keys: |
+            win-rustup-aarch64-v1-
+
+      - name: Restore repository cache
+        uses: actions/cache/restore@v4
+        with:
+          path: src_packages
+          key: win-repo-v1-${{ github.run_id }}
+          restore-keys: |
+            win-repo-v1-
+
+      - name: Configuring CMake & Downloading source
+        run: |
+          mkdir -p src_packages
+          for d in src_packages/*; do
+            [ -d "$d" ] || continue
+            if [ -z "$(ls -A "$d" 2>/dev/null)" ] || { [ ! -d "$d/.git" ] && [ ! -f "$d/CMakeLists.txt" ] && [ ! -f "$d/meson.build" ] && [ ! -f "$d/configure" ]; }; then
+              echo "Removing empty/incomplete cache dir: $d"
+              rm -rf "$d"
+            fi
+          done
+          OPUS_SHA="8a07d57c4fce6fb30f23b3e0d264004e04f1d7b421f5392ef61543d021a439af"
+          OPUS_FILE="src_packages/opus_data-${OPUS_SHA}.tar.gz"
+          if [ ! -f "$OPUS_FILE" ] || ! echo "${OPUS_SHA}  ${OPUS_FILE}" | sha256sum -c - >/dev/null 2>&1; then
+            rm -f "$OPUS_FILE"
+            curl -fsSL --retry 5 --retry-delay 3 -L "https://media.xiph.org/opus/models/opus_data-${OPUS_SHA}.tar.gz" -o "$OPUS_FILE" || rm -f "$OPUS_FILE"
+          fi
+          rm -rf build_aarch64/packages
+          cmake -DTARGET_ARCH=aarch64-w64-mingw32 \
+            -DCOMPILER_TOOLCHAIN=clang \
+            -DLLVM_ENABLE_PGO=OFF \
+            -DCMAKE_INSTALL_PREFIX=$PWD/clang_root \
+            -DMINGW_INSTALL_PREFIX=$PWD/build_aarch64/aarch64-w64-mingw32 \
+            -DSINGLE_SOURCE_LOCATION=$PWD/src_packages \
+            -DRUSTUP_LOCATION=$PWD/rustup_root \
+            -DENABLE_CCACHE=ON \
+            -G Ninja --fresh -B build_aarch64 -S $PWD
+          ninja -C build_aarch64 download || true
+
+      - name: Building mpv (aarch64)
+        run: |
+          set -o pipefail
+          ninja -C build_aarch64 mpv 2>&1 | tee win_aarch64_build.log
+
+      - name: Packaging and verifying instant sub switch
+        run: |
+          mkdir -p release_aarch64
+          rm -rf build_aarch64/mpv-debug*
+          ninja -C build_aarch64 mpv-packaging
+          mv build_aarch64/mpv*.7z release_aarch64
+          DEV_ARCHIVE=$(ls release_aarch64/mpv-dev-aarch64-*.7z | head -n 1)
+          echo "Verifying $DEV_ARCHIVE..."
+          mkdir -p /tmp/verify_dll
+          7z x "$DEV_ARCHIVE" libmpv-2.dll -o/tmp/verify_dll -y
+          python3 -c "d=open('/tmp/verify_dll/libmpv-2.dll','rb').read(); assert b'instant subtitle switch' in d; print('VERIFIED instant subtitle switch in aarch64 libmpv-2.dll, size=', len(d))"
+          md5sum "$DEV_ARCHIVE" | tee release_aarch64/checksums.md5.txt
+          ls -lh release_aarch64/
+
+      - name: Report failure log tail
+        if: failure()
+        run: |
+          if [ -f win_aarch64_build.log ]; then
+            (grep -n -E "(FAILED:|fatal:|error:|exit code)" win_aarch64_build.log | tail -n 20; echo "---TAIL---"; tail -n 20 win_aarch64_build.log) \
+              | sed -e 's/%/%25/g' | cut -c1-240 \
+              | awk 'BEGIN{ORS="%0A"; printf "::error title=win_aarch64_build.log::"} {print}'
+            echo
+          fi
+          for f in $(ls -t $(find build_aarch64/packages -type f \( -iname "*-configure-err.log" -o -iname "*-build-err.log" -o -iname "*-patch-err.log" \) -size +0c) 2>/dev/null | head -n 5); do
+            tail -n 30 "$f" | tac | sed -e 's/%/%25/g' | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
+            echo
+          done
+
+      - name: Uploading artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpv-aarch64-instant-sub
+          path: release_aarch64/*
+
+  release:
+    name: Publish Windows aarch64 Release
+    runs-on: ubuntu-latest
+    needs: build_mpv
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mpv-aarch64-instant-sub
+          path: dist
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-aarch64-instant-sub-${{ github.run_number }}
+          name: Windows aarch64 libmpv + Instant Sub Switch (run ${{ github.run_number }})
+          body: |
+            Windows aarch64 (ARM64) `libmpv-2.dll` built from `mpv-winbuild-cmake` (LLVM/Clang toolchain) with `mpv_instant_sub_switch.patch`.
+          files: dist/*
+          draft: false
+          prerelease: false
