@@ -2,6 +2,10 @@ if(${TARGET_CPU} MATCHES "i686|aarch64")
     set(disable_asm "--disable-asm")
 endif()
 
+if(TARGET_CPU STREQUAL "aarch64")
+    set(davs2_post_install COMMAND sed -i s/-lstdc++/-lc++/g ${MINGW_INSTALL_PREFIX}/lib/pkgconfig/davs2.pc)
+endif()
+
 ExternalProject_Add(davs2
     GIT_REPOSITORY https://github.com/saindriches/davs2.git
     SOURCE_DIR ${SOURCE_LOCATION}
@@ -16,7 +20,7 @@ ExternalProject_Add(davs2
         ${disable_asm}
     BUILD_COMMAND ${MAKE} -C <SOURCE_DIR>/build/linux
     INSTALL_COMMAND ${MAKE} -C <SOURCE_DIR>/build/linux install
-        && bash -c "if [ '${TARGET_CPU}' = 'aarch64' ] && [ -f '${MINGW_INSTALL_PREFIX}/lib/pkgconfig/davs2.pc' ]; then sed -i 's/-lstdc++/-lc++/g' '${MINGW_INSTALL_PREFIX}/lib/pkgconfig/davs2.pc'; fi"
+        ${davs2_post_install}
     BUILD_IN_SOURCE 1
     LOG_DOWNLOAD 1 LOG_UPDATE 1 LOG_CONFIGURE 1 LOG_BUILD 1 LOG_INSTALL 1
 )
