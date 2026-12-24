@@ -1,3 +1,8 @@
+if(${TARGET_CPU} STREQUAL "aarch64")
+    # uavs3d arm64/*.S uses ELF-only directives (.type/.size) incompatible with Windows COFF PE
+    set(uavs3d_cpu_opt "-DCMAKE_SYSTEM_PROCESSOR=generic")
+endif()
+
 ExternalProject_Add(uavs3d
     GIT_REPOSITORY https://github.com/uavs3/uavs3d.git
     SOURCE_DIR ${SOURCE_LOCATION}
@@ -12,6 +17,7 @@ ExternalProject_Add(uavs3d
         -DBUILD_SHARED_LIBS=OFF
         -DCOMPILE_10BIT=ON
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        ${uavs3d_cpu_opt}
     BUILD_COMMAND ${EXEC} ninja -C <BINARY_DIR>
     INSTALL_COMMAND ${EXEC} ninja -C <BINARY_DIR> install
     LOG_DOWNLOAD 1 LOG_UPDATE 1 LOG_CONFIGURE 1 LOG_BUILD 1 LOG_INSTALL 1
