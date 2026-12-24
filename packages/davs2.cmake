@@ -1,4 +1,4 @@
-if(${TARGET_CPU} MATCHES "i686")
+if(${TARGET_CPU} MATCHES "i686|aarch64")
     set(disable_asm "--disable-asm")
 endif()
 
