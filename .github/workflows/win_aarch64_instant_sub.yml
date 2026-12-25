@@ -201,14 +201,24 @@ jobs:
         if: failure()
         run: |
           if [ -f win_aarch64_build.log ]; then
-            (grep -n -E "(FAILED:|fatal:|error:|exit code)" win_aarch64_build.log | tail -n 20; echo "---TAIL---"; tail -n 20 win_aarch64_build.log) \
-              | sed -e 's/%/%25/g' | cut -c1-240 \
-              | awk 'BEGIN{ORS="%0A"; printf "::error title=win_aarch64_build.log::"} {print}'
-            echo
+            echo "=== win_aarch64_build.log tail ==="
+            tail -n 30 win_aarch64_build.log
           fi
+          for pc in build_aarch64/aarch64-w64-mingw32/lib/pkgconfig/davs2.pc build_aarch64/aarch64-w64-mingw32/lib/pkgconfig/uavs3d.pc; do
+            if [ -f "$pc" ]; then
+              echo "=== $pc ==="
+              cat "$pc"
+            fi
+          done
+          for f in build_aarch64/packages/ffmpeg-prefix/src/ffmpeg-stamp/ffmpeg-configure-err.log build_aarch64/packages/ffmpeg-prefix/src/ffmpeg-stamp/ffmpeg-configure-out.log build_aarch64/packages/ffmpeg-prefix/src/ffmpeg-build/ffbuild/config.log; do
+            if [ -f "$f" ]; then
+              echo "=== $f (last 50 lines) ==="
+              tail -n 50 "$f"
+            fi
+          done
           for f in $(ls -t $(find build_aarch64/packages -type f \( -iname "*-configure-err.log" -o -iname "*-build-err.log" -o -iname "*-patch-err.log" \) -size +0c) 2>/dev/null | head -n 5); do
-            tail -n 30 "$f" | tac | sed -e 's/%/%25/g' | cut -c1-240 | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}'
-            echo
+            echo "=== $f (last 30 lines) ==="
+            tail -n 30 "$f"
           done
 
       - name: Uploading artifacts
